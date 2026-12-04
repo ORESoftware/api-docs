@@ -19,7 +19,7 @@
     "description": {"type": "string"},
     "map": {
       "type": "object",
-      "minProperties": 1,
+      "description": "HTTP projection; an empty object declares zero HTTP routes, not missing operation authority.",
       "propertyNames": {
         "type": "string",
         "minLength": 1,
