@@ -202,6 +202,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_http_projection_has_no_synthetic_routes() {
+        let map = RouteMap::from_value(json!({
+            "schema_version": "1.0.0", "service": "demo-api", "map": {}
+        })).expect("explicit empty HTTP projection");
+        let catalog = Catalog::from_map(map).expect("empty catalog");
+        let value = catalog.to_value().expect("serialize catalog");
+        assert_eq!(value["routeCount"], 0);
+        assert_eq!(value["map"], json!({}));
+        assert_eq!(value["routes"], json!([]));
+        assert_eq!(catalog.openapi["paths"], json!({}));
+        assert_eq!(catalog.openrpc["methods"], json!([]));
+        assert_eq!(catalog.hyper_schema["links"], json!([]));
+        assert_eq!(catalog.connect["services"], json!({}));
+        assert!(RouteMap::from_value(json!({
+            "schema_version": "1.0.0", "service": "demo-api"
+        })).is_err(), "missing map is not an explicit empty projection");
+    }
+
+    #[test]
+    fn canonical_dotted_identity_is_preserved_in_http_projections() {
+        let map = RouteMap::from_value(json!({
+            "schema_version": "1.0.0", "service": "demo-api",
+            "map": {
+                "demo.jobs.run": {
+                    "path": "/v1/jobs/run", "methods": ["GET"],
+                    "rpc_key": "demo.jobs.run", "transports": ["http"]
+                }
+            }
+        })).expect("canonical map");
+        let catalog = Catalog::from_map(map).expect("canonical catalog");
+        assert_eq!(catalog.openapi["paths"]["/v1/jobs/run"]["get"]["operationId"], "demo.jobs.run");
+        assert_eq!(catalog.openapi["paths"]["/v1/jobs/run"]["get"]["x-ores-rpc"]["key"], "demo.jobs.run");
+        assert_eq!(catalog.openrpc["methods"][0]["name"], "demo.jobs.run");
+        assert_eq!(catalog.hyper_schema["links"][0]["rel"], "demo.jobs.run");
+        for invalid in ["demo..run", "demo.Jobs.run", "demo.jobs/run"] {
+            let mut value = catalog.openapi.clone();
+            value["paths"]["/v1/jobs/run"]["get"]["x-ores-rpc"]["key"] = json!(invalid);
+            assert!(crate::schema::validate_openapi(&value).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
     fn example_catalog_validates() {
         let map = RouteMap::from_json_str(include_str!("../../examples/pmap-api.route-map.json"))
             .unwrap();
